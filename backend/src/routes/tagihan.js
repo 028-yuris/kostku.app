@@ -7,11 +7,11 @@ const router = express.Router();
 
 /**
  * GET /api/v1/tagihan/saya
- * Fitur 11: Tagihan milik penghuni yang login, terbaru dulu
- * Akses: Penghuni
+ * Fitur 11: Tagihan milik user yang login (penghuni maupun calon_penghuni/eks-penghuni), terbaru dulu
+ * Akses: Semua user yang login
  * Fitur: Sertakan field hitungan terlambat
  */
-router.get('/saya', authenticate, authorize('penghuni'), (req, res) => {
+router.get('/saya', authenticate, (req, res) => {
   const today = new Date();
   const todayDateOnly = new Date(today.getFullYear(), today.getMonth(), today.getDate());
 
@@ -223,7 +223,7 @@ router.get('/penunggak', authenticate, authorize('pengelola'), (_req, res) => {
  * Akses: Penghuni (miliknya) / Pengelola
  * Aturan: Cek kepemilikan untuk penghuni (403 jika mengakses tagihan orang lain)
  */
-router.get('/:id', authenticate, authorize('penghuni', 'pengelola'), (req, res) => {
+router.get('/:id', authenticate, (req, res) => {
   const id = parseInt(req.params.id, 10);
   const item = tagihan.find((t) => t.id === id);
 
@@ -235,8 +235,8 @@ router.get('/:id', authenticate, authorize('penghuni', 'pengelola'), (req, res) 
     });
   }
 
-  // Cek kepemilikan: Jika role adalah penghuni, pastikan userId sesuai dengan user login
-  if (req.user.role === 'penghuni' && item.userId !== req.user.id) {
+  // Cek kepemilikan: non-pengelola hanya boleh melihat tagihan milik sendiri
+  if (req.user.role !== 'pengelola' && item.userId !== req.user.id) {
     return res.status(403).json({
       status: false,
       success: false,
@@ -315,7 +315,6 @@ router.get('/:id', authenticate, authorize('penghuni', 'pengelola'), (req, res) 
 router.post(
   '/:id/pembayaran',
   authenticate,
-  authorize('penghuni'),
   uploadGambar(['bukti', 'foto', 'gambar']),
   (req, res) => {
     const id = parseInt(req.params.id, 10);

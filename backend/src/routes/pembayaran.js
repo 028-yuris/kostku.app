@@ -10,7 +10,7 @@ const router = express.Router();
  * Akses: Penghuni
  * Keterangan: Sertakan periode tagihan, status, dan detail kamar
  */
-router.get('/saya', authenticate, authorize('penghuni'), (req, res) => {
+router.get('/saya', authenticate, (req, res) => {
   const myPayments = pembayaran
     .filter((p) => p.userId === req.user.id)
     .map((p) => {

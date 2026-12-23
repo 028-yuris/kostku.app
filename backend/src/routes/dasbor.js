@@ -1,5 +1,5 @@
 const express = require('express');
-const { kamar, tagihan, pembayaran, tiket } = require('../data/mock');
+const { kamar, tagihan, pembayaran, tiket, pengajuan } = require('../data/mock');
 const { authenticate, authorize } = require('../middleware/auth');
 
 const router = express.Router();
@@ -50,6 +50,9 @@ router.get('/', authenticate, authorize('pengelola'), (_req, res) => {
   const tiketDiproses = tiket.filter((t) => (t.status || '').toLowerCase() === 'diproses').length;
   const tiketSelesai = tiket.filter((t) => (t.status || '').toLowerCase() === 'selesai').length;
 
+  // 6. Pengajuan hunian menunggu
+  const pengajuanMenunggu = pengajuan.filter((p) => (p.status || '').toLowerCase() === 'menunggu').length;
+
   return res.status(200).json({
     status: true,
     success: true,
@@ -72,11 +75,16 @@ router.get('/', authenticate, authorize('pengelola'), (_req, res) => {
         diproses: tiketDiproses,
         selesai: tiketSelesai,
       },
+      pengajuan: {
+        total: pengajuan.length,
+        menunggu: pengajuanMenunggu,
+      },
       ringkasan: {
         kamarTerisi: `${kamarTerisi} dari ${totalKamar}`,
         pemasukanBulanIni: totalPemasukan,
         penunggak: penunggak.length,
         menungguVerifikasi,
+        pengajuanMenunggu,
         tiketStatus: `${tiketPending} / ${tiketDiproses} / ${tiketSelesai}`,
       },
     },

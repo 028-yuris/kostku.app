@@ -6,7 +6,7 @@ const { signToken } = require('../utils/jwt');
 const authenticate = require('../middleware/auth');
 
 const router = express.Router();
-const ROLES = ['pengelola', 'penghuni', 'calon_penghuni'];
+const REGISTER_ROLES = ['pengelola', 'calon_penghuni'];
 const isBcryptHash = (str) => typeof str === 'string' && /^\$2[aby]\$\d{2}\$/.test(str);
 
 // Sinkronkan user dari database ke cache memori (agar route yang masih baca mock.users tetap mengenalinya)
@@ -41,9 +41,13 @@ router.post('/register', async (req, res) => {
     return res.status(400).json({ status: false, success: false, message: 'Nama, email, dan password wajib diisi' });
   }
 
-  const roleFinal = role || 'penghuni';
-  if (!ROLES.includes(roleFinal)) {
-    return res.status(400).json({ status: false, success: false, message: 'Role tidak valid' });
+  const roleFinal = role || 'calon_penghuni';
+  if (!REGISTER_ROLES.includes(roleFinal)) {
+    return res.status(400).json({
+      status: false,
+      success: false,
+      message: 'Role registrasi hanya diperbolehkan calon_penghuni atau pengelola',
+    });
   }
 
   try {

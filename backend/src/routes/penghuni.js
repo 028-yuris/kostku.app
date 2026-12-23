@@ -1,5 +1,6 @@
 const express = require('express');
 const { users, kamar, penghuni } = require('../data/mock');
+const { syncUsersFromDb } = require('../data/db');
 const { authenticate, authorize } = require('../middleware/auth');
 
 const router = express.Router();
@@ -11,7 +12,8 @@ const router = express.Router();
  * Query params: ?tanpaSewa=true (untuk memilih penghuni yang belum punya kamar)
  * Deskripsi: Daftar penghuni beserta kamar dan sewa aktifnya.
  */
-router.get('/', authenticate, authorize('pengelola'), (req, res) => {
+router.get('/', authenticate, authorize('pengelola'), async (req, res) => {
+  await syncUsersFromDb(users);
   const { tanpaSewa } = req.query;
 
   // Ambil semua pengguna non-pengelola (penghuni dan calon penghuni)

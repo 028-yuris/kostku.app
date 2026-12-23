@@ -68,7 +68,7 @@
 	let authMode = $state<'login' | 'register' | null>(null);
 	let authMemuat = $state(false);
 	let authGalat = $state('');
-	let form = $state({ nama: '', email: '', password: '', noHp: '', role: 'penghuni' });
+	let form = $state({ nama: '', email: '', password: '', noHp: '', role: 'calon_penghuni' });
 	let user = $state<User | null>(null);
 	let pesan = $state('');
 
@@ -81,7 +81,7 @@
 		}
 	});
 
-	function bukaAuth(mode: 'login' | 'register', role = 'penghuni') {
+	function bukaAuth(mode: 'login' | 'register', role = 'calon_penghuni') {
 		authMode = mode;
 		authGalat = '';
 		form = { nama: '', email: '', password: '', noHp: '', role };
@@ -431,7 +431,7 @@
 					<input bind:value={form.nama} required placeholder="Nama lengkap" class={inputCls} />
 					<input bind:value={form.noHp} placeholder="No. HP (opsional)" inputmode="tel" class={inputCls} />
 					<select bind:value={form.role} aria-label="Peran" class={inputCls}>
-						<option value="penghuni">Saya penghuni / pencari kos</option>
+						<option value="calon_penghuni">Saya calon penghuni kos</option>
 						<option value="pengelola">Saya pemilik / pengelola kos</option>
 					</select>
 				{/if}

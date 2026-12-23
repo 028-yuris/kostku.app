@@ -25,4 +25,32 @@ function getPool() {
   return pool;
 }
 
-module.exports = { getPool };
+async function syncUsersFromDb(usersCache) {
+  try {
+    const [rows] = await getPool().query('SELECT id, nama, email, no_hp, role FROM users ORDER BY id ASC');
+    for (const row of rows) {
+      const synced = {
+        id: row.id,
+        role: row.role,
+        nama: row.nama,
+        email: row.email,
+        noHp: row.no_hp || '',
+      };
+      const idx = usersCache.findIndex((u) => u.id === synced.id);
+      if (idx >= 0) usersCache[idx] = { ...usersCache[idx], ...synced };
+      else usersCache.push(synced);
+    }
+  } catch (err) {
+    console.error('[db] Gagal sinkronisasi users:', err.message);
+  }
+}
+
+async function updateUserRoleInDb(userId, role) {
+  try {
+    await getPool().query('UPDATE users SET role = ? WHERE id = ?', [role, Number(userId)]);
+  } catch (err) {
+    console.error('[db] Gagal memperbarui role user:', err.message);
+  }
+}
+
+module.exports = { getPool, syncUsersFromDb, updateUserRoleInDb };

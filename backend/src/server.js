@@ -36,6 +36,7 @@ const pembayaranRouter = require('./routes/pembayaran');
 const tiketRouter = require('./routes/tiket');
 const notifikasiRouter = require('./routes/notifikasi');
 const dasborRouter = require('./routes/dasbor');
+const pengajuanRouter = require('./routes/pengajuan');
 const { mulaiSchedulerPengingat } = require('./jobs/pengingatTagihan');
 
 app.use('/api/v1/auth', authRouter);
@@ -48,6 +49,7 @@ app.use('/api/v1/pembayaran', pembayaranRouter);
 app.use('/api/v1/tiket', tiketRouter);
 app.use('/api/v1/notifikasi', notifikasiRouter);
 app.use('/api/v1/dasbor', dasborRouter);
+app.use('/api/v1/pengajuan', pengajuanRouter);
 
 // Jalankan scheduler pengingat jatuh tempo
 mulaiSchedulerPengingat();

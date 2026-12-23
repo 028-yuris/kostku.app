@@ -1,5 +1,6 @@
 const express = require('express');
-const { penghuni, kamar, users } = require('../data/mock');
+const { penghuni, kamar, users, pengajuan, buatNotifikasi } = require('../data/mock');
+const { syncUsersFromDb, updateUserRoleInDb } = require('../data/db');
 const { authenticate, authorize } = require('../middleware/auth');
 
 const router = express.Router();
@@ -10,7 +11,8 @@ const router = express.Router();
  * Akses: Pengelola
  * Query params: ?status=aktif (opsional)
  */
-router.get('/', authenticate, authorize('pengelola'), (req, res) => {
+router.get('/', authenticate, authorize('pengelola'), async (req, res) => {
+  await syncUsersFromDb(users);
   const { status } = req.query;
 
   let hasil = penghuni.map((s) => {
@@ -58,19 +60,14 @@ router.get('/', authenticate, authorize('pengelola'), (req, res) => {
  * POST /api/v1/sewa
  * Fitur 10: Menempatkan penghuni ke kamar
  * Akses: Pengelola
- * Payload: { userId, kamarId, tanggalMasuk, hargaDisepakati, deposit, tanggalSelesai }
- * Validasi:
- *  - userId dan kamarId wajib
- *  - User harus ada
- *  - Kamar harus ada
- *  - Kamar tidak boleh terisi atau perawatan (harus tersedia/kosong)
- *  - User belum punya sewa aktif
  * Efek:
  *  - Buat data sewa baru berstatus 'aktif'
- *  - Jika role user sebelumnya 'calon_penghuni', dapat diubah jadi 'penghuni'
+ *  - Ubah role user menjadi 'penghuni' (di memori & database MySQL)
  *  - Status kamar berubah menjadi 'terisi'
+ *  - Otomatis selesaikan/tolak pengajuan menunggu lain untuk kamar yang sama
  */
-router.post('/', authenticate, authorize('pengelola'), (req, res) => {
+router.post('/', authenticate, authorize('pengelola'), async (req, res) => {
+  await syncUsersFromDb(users);
   const { userId, kamarId, tanggalMasuk, hargaDisepakati, deposit, tanggalSelesai } = req.body;
 
   if (!userId || !kamarId) {
@@ -151,13 +148,49 @@ router.post('/', authenticate, authorize('pengelola'), (req, res) => {
 
   penghuni.push(newSewa);
 
-  // Efek: status kamar menjadi terisi
+  // Efek 1: status kamar menjadi terisi
   targetKamar.status = 'terisi';
 
-  // Efek pendukung: ubah role calon_penghuni menjadi penghuni
-  if (targetUser.role === 'calon_penghuni') {
+  // Efek 2: ubah role user menjadi 'penghuni' (di memori & database MySQL)
+  if (targetUser.role !== 'pengelola') {
     targetUser.role = 'penghuni';
+    await updateUserRoleInDb(uId, 'penghuni');
   }
+
+  // Efek 3: sinkronisasi pengajuan menunggu untuk kamar ini / user ini
+  const nowIso = new Date().toISOString();
+  const kodeKamar = targetKamar.kode || targetKamar.nomor || String(kId);
+  pengajuan.forEach((p) => {
+    if (p.status !== 'menunggu') return;
+    if (p.kamarId === kId && p.userId === uId) {
+      p.status = 'disetujui';
+      p.catatanPengelola = 'Penempatan kamar telah disetujui pengelola';
+      p.updatedAt = nowIso;
+    } else if (p.kamarId === kId) {
+      p.status = 'ditolak';
+      p.catatanPengelola = 'Kamar telah ditempati oleh penghuni lain yang dipilih pengelola';
+      p.updatedAt = nowIso;
+      buatNotifikasi(
+        p.userId,
+        'pengajuan',
+        'Pengajuan Hunian Ditolak',
+        `Pengajuan hunian Anda untuk Kamar ${kodeKamar} ditolak karena kamar telah ditempati penghuni lain.`,
+        { pengajuanId: p.id, kamarId: kId, status: 'ditolak' }
+      );
+    } else if (p.userId === uId) {
+      p.status = 'ditolak';
+      p.catatanPengelola = `Anda telah ditempatkan di Kamar ${kodeKamar}`;
+      p.updatedAt = nowIso;
+    }
+  });
+
+  buatNotifikasi(
+    uId,
+    'sewa',
+    'Penempatan Kamar Berhasil',
+    `Anda telah ditempatkan di Kamar ${kodeKamar}. Status akun Anda sekarang adalah Penghuni.`,
+    { sewaId: newId, kamarId: kId }
+  );
 
   return res.status(201).json({
     status: true,
@@ -180,9 +213,13 @@ router.post('/', authenticate, authorize('pengelola'), (req, res) => {
  * PATCH /api/v1/sewa/:id/akhiri
  * Fitur: Mengakhiri sewa
  * Akses: Pengelola
- * Efek: Mengisi tanggalSelesai, status sewa menjadi 'selesai', kamar kembali kosong ('tersedia')
+ * Efek:
+ *  - Mengisi tanggalSelesai, status sewa menjadi 'selesai'
+ *  - Kamar kembali kosong ('tersedia')
+ *  - Role user berubah kembali menjadi 'calon_penghuni' (jika tidak punya sewa aktif lain)
  */
-router.patch('/:id/akhiri', authenticate, authorize('pengelola'), (req, res) => {
+router.patch('/:id/akhiri', authenticate, authorize('pengelola'), async (req, res) => {
+  await syncUsersFromDb(users);
   const id = parseInt(req.params.id, 10);
   const sewaItem = penghuni.find((s) => s.id === id);
 
@@ -207,13 +244,38 @@ router.patch('/:id/akhiri', authenticate, authorize('pengelola'), (req, res) => 
     room.status = 'tersedia';
   }
 
+  // 3. Efek: Ubah role user kembali menjadi 'calon_penghuni' jika tidak ada sewa aktif lain
+  const hasOtherActive = penghuni.some((s) => s.userId === sewaItem.userId && s.status === 'aktif');
+  const targetUser = users.find((u) => u.id === sewaItem.userId);
+  if (!hasOtherActive && targetUser && targetUser.role !== 'pengelola') {
+    targetUser.role = 'calon_penghuni';
+    await updateUserRoleInDb(targetUser.id, 'calon_penghuni');
+  }
+
+  const kodeKamar = room ? (room.kode || room.nomor) : String(sewaItem.kamarId);
+  buatNotifikasi(
+    sewaItem.userId,
+    'sewa',
+    'Masa Sewa Diakhiri',
+    `Kontrak sewa Anda di Kamar ${kodeKamar} telah diakhiri oleh pengelola. Status akun Anda kini kembali menjadi Calon Penghuni.`,
+    { sewaId: sewaItem.id, kamarId: sewaItem.kamarId }
+  );
+
   return res.status(200).json({
     status: true,
     success: true,
-    message: 'Sewa berhasil diakhiri, kamar kembali berstatus tersedia',
+    message: 'Sewa berhasil diakhiri, kamar kembali berstatus tersedia dan status akun berubah menjadi calon penghuni',
     data: {
       sewa: sewaItem,
       kamar: room || null,
+      user: targetUser
+        ? {
+            id: targetUser.id,
+            nama: targetUser.nama,
+            email: targetUser.email,
+            role: targetUser.role,
+          }
+        : null,
     },
   });
 });

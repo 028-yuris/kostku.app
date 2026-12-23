@@ -265,6 +265,8 @@ const initialNotifikasi = [
   },
 ];
 
+const initialPengajuan = [];
+
 const initialInfoKos = {
   nama: 'Kostku Babarsari',
   alamat: 'Jl. Babarsari No. 42, Sleman, D.I. Yogyakarta',
@@ -311,6 +313,7 @@ const tagihan = [...initialTagihan];
 const pembayaran = [...initialPembayaran];
 const tiket = [...initialTiket];
 const notifikasi = [...initialNotifikasi];
+const pengajuan = [...initialPengajuan];
 
 // Helper pembuat notifikasi
 const buatNotifikasi = (userId, tipe, judul, isi, ref = null) => {
@@ -356,6 +359,9 @@ const resetMockData = () => {
   notifikasi.length = 0;
   notifikasi.push(...initialNotifikasi);
 
+  pengajuan.length = 0;
+  pengajuan.push(...initialPengajuan.map((p) => ({ ...p })));
+
   Object.assign(infoKos, {
     ...initialInfoKos,
     aturan: [...initialInfoKos.aturan],
@@ -382,6 +388,7 @@ module.exports = {
   pembayaran,
   tiket,
   notifikasi,
+  pengajuan,
   infoKos,
   kos: infoKos,
   aturanKost,
